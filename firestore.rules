@@ -1,0 +1,183 @@
+// ==========================================
+// FIRESTORE SECURITY RULES
+// ==========================================
+// Copy these rules to Firebase Console > Firestore Database > Rules tab
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==========================================
+    // BASIC RULES (For Development/Testing)
+    // ==========================================
+    // These rules allow anyone to read and write feedback
+    // Use these for initial testing and development
+    
+    match /feedback/{document=**} {
+      // Allow anyone to read all feedback
+      allow read: true;
+      
+      // Allow anyone to create feedback with proper validation
+      allow write: if 
+        // Validate that all required fields are present and correct type
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 100 &&
+        
+        request.resource.data.email is string &&
+        request.resource.data.email.matches('.*@.*\\..*') &&
+        
+        request.resource.data.subject is string &&
+        request.resource.data.subject.size() > 0 &&
+        request.resource.data.subject.size() <= 100 &&
+        
+        request.resource.data.rating is number &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 10 &&
+        request.resource.data.message.size() <= 500 &&
+        
+        request.resource.data.timestamp is timestamp;
+    }
+  }
+}
+
+// ==========================================
+// PRODUCTION RULES (Recommended)
+// ==========================================
+// For production apps, use authentication and stricter rules
+// Uncomment the section below and comment out the basic rules above
+
+/*
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if user is admin
+    // You'll need to set up a users collection with admin flags
+    function isAdmin() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true;
+    }
+    
+    match /feedback/{feedbackId} {
+      // Anyone can read feedback (or restrict to admins only)
+      allow read: true;  // Change to: if isAdmin() for admin-only access
+      
+      // Only authenticated users can create feedback
+      allow create: if isAuthenticated() &&
+        // Validate required fields
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 100 &&
+        
+        request.resource.data.email is string &&
+        request.resource.data.email.matches('.*@.*\\..*') &&
+        
+        request.resource.data.subject is string &&
+        request.resource.data.subject.size() > 0 &&
+        request.resource.data.subject.size() <= 100 &&
+        
+        request.resource.data.rating is number &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5 &&
+        
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 10 &&
+        request.resource.data.message.size() <= 500 &&
+        
+        request.resource.data.timestamp is timestamp &&
+        
+        // Ensure user can't add extra fields
+        request.resource.data.keys().hasOnly(['name', 'email', 'subject', 'rating', 'message', 'timestamp']);
+      
+      // Only admins can update or delete feedback
+      allow update, delete: if isAdmin();
+    }
+    
+    // Users collection (for admin management)
+    match /users/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if false; // Only allow writes through Firebase Admin SDK
+    }
+  }
+}
+*/
+
+// ==========================================
+// RULES EXPLANATION
+// ==========================================
+
+/*
+BASIC RULES:
+- Allow anyone to read all feedback entries
+- Allow anyone to create feedback IF:
+  * Name is a string (1-100 characters)
+  * Email is a string with valid format
+  * Subject is a string (1-100 characters)
+  * Rating is a number between 1-5
+  * Message is a string (10-500 characters)
+  * Timestamp is a Firebase timestamp
+
+PRODUCTION RULES:
+- Require authentication for writing feedback
+- Restrict admin functions to admin users only
+- Prevent users from adding extra fields
+- More strict validation
+- Admin-only delete/update capabilities
+
+SECURITY BEST PRACTICES:
+1. Always validate data types and sizes
+2. Use authentication for write operations
+3. Implement role-based access control (RBAC)
+4. Never trust client-side validation alone
+5. Regularly review and update security rules
+6. Use Firebase Security Rules testing in console
+7. Monitor suspicious activity in Firebase Console
+8. Implement rate limiting for write operations
+
+TESTING RULES:
+1. Go to Firebase Console > Firestore Database > Rules
+2. Click "Rules Playground" button
+3. Test different scenarios:
+   - Authenticated vs unauthenticated users
+   - Valid vs invalid data
+   - Read vs write operations
+*/
+
+// ==========================================
+// RATE LIMITING (Advanced)
+// ==========================================
+
+/*
+To prevent spam/abuse, implement rate limiting:
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /feedback/{feedbackId} {
+      allow read: true;
+      
+      allow create: if isAuthenticated() &&
+        // Validate fields (as above) AND
+        // Check if user hasn't submitted feedback in last 5 minutes
+        !exists(/databases/$(database)/documents/userActivity/$(request.auth.uid)) ||
+        request.time > get(/databases/$(database)/documents/userActivity/$(request.auth.uid)).data.lastSubmission + duration.value(5, 'm');
+    }
+    
+    // Track user submission times
+    match /userActivity/{userId} {
+      allow write: if request.auth.uid == userId;
+    }
+  }
+}
+*/
